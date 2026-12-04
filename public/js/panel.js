@@ -88,9 +88,12 @@ function alihKondisi(nama, nyala) {
   if (nyala === undefined) nyala = !S.kondisi.has(nama);
   if (nyala) S.kondisi.add(nama); else S.kondisi.delete(nama);
   sinkronKondisi();
-  Peta.saringLain(S.kondisi);
   jadwalMuatPeta();
 }
+
+// radius pencarian jalan rusak (penggeser dalam km, dikirim ke server dalam meter)
+const radiusMeter = () => Math.round(Math.min(50, Math.max(0.1, Number($("radius").value) || 5)) * 1000);
+const teksRadius = (m) => (m < 1000 ? `${fmt(m, 0)} m` : `${fmt(m / 1000, m % 1000 ? 1 : 0)} km`);
 
 function sinkronKondisi() {
   for (const b of $("komposisi").children) b.setAttribute("aria-pressed", S.kondisi.has(b.dataset.k));
@@ -226,6 +229,28 @@ const garisAmbang = {
   },
 };
 
+// Riwayat perbaikan perkerasan oleh DBMPR (2021-2023) di ruas ini, setelah survei Roadroid Januari 2021
+function riwayatPerbaikan(d) {
+  const pb = d.perbaikan || [];
+  const tgl = (s) => new Date(s + "T00:00:00").toLocaleDateString("id-ID", { day: "numeric", month: "short", year: "numeric" });
+  if (!pb.length) {
+    return `<h3>Riwayat perbaikan DBMPR</h3>
+      <p class="pb-ringkas">Belum ada catatan perbaikan perkerasan oleh DBMPR di ruas ini pada 2021–2023.</p>`;
+  }
+  const segmen = new Set(pb.map((p) => p.km_awal)).size;
+  return `<h3>Riwayat perbaikan DBMPR <small>(${pb.length})</small></h3>
+    <p class="pb-ringkas sudah">Ruas ini <b>sudah diperbaiki DBMPR ${pb.length} kali</b> setelah survei Jan 2021, di ${segmen} segmen.
+      Terakhir <b>${tgl(pb[0].tanggal)}</b>. Kondisi di segmen tersebut mungkin sudah lebih baik daripada hasil survei.</p>
+    <ol class="pb-daftar">${pb.slice(0, 30).map((p) => `<li>
+      <span class="pb-tgl">${tgl(p.tanggal)}</span>
+      <span class="pb-isi">${esc(p.pekerjaan)}${p.km_awal != null ? ` · segmen Km ${fmt(p.km_awal, 1)}–${fmt(p.km_akhir, 1)}` : ""}
+        ${p.kondisi ? ` <i class="titik" style="background:${INFO[p.kondisi].warna}" title="Kondisi survei: ${p.kondisi}"></i>` : ""}
+        ${p.foto_sebelum ? `<a class="tautan" href="${p.foto_sebelum}" target="_blank" rel="noopener">foto sebelum</a>` : ""}
+        ${p.foto_sesudah ? ` · <a class="tautan" href="${p.foto_sesudah}" target="_blank" rel="noopener">sesudah</a>` : ""}</span></li>`).join("")}</ol>
+    ${pb.length > 30 ? `<p class="sumber">Ditampilkan 30 perbaikan terbaru dari ${pb.length}.</p>` : ""}
+    <p class="sumber">Sumber: dokumentasi pemeliharaan DBMPR Jawa Barat (Temanjabar), pekerjaan tambal sulam dan pengaspalan, dicocokkan ke segmen terdekat (maks. 100 m).</p>`;
+}
+
 function gambarDetail(d) {
   if (grafik.profil) { grafik.profil.destroy(); grafik.profil = null; }
   const k = INFO[d.kondisi];
@@ -253,6 +278,7 @@ function gambarDetail(d) {
       <ul class="km-daftar">
         ${KONDISI.map((c, i) => `<li><span><i class="titik" style="background:${c.warna}"></i>${c.nama}</span><span>${fmt(km[i], 2)} km</span></li>`).join("")}
       </ul>
+      ${riwayatPerbaikan(d)}
       <h3>Profil IRI sepanjang ruas</h3>
       <div class="kotak-grafik"><canvas id="cProfil" role="img" aria-label="Nilai IRI tiap segmen sepanjang ruas"></canvas></div>
       <p class="sumber">Setiap batang adalah satu segmen. Garis putus-putus menandai batas kelas pada IRI 4, 8, dan 12. Panjang per kondisi dan persen mantap dihitung dari segmen 1 km, sama seperti di peta.</p>
@@ -445,16 +471,16 @@ async function cariTerdekat(lat, lng, { akurasi = null, catatan = "", fit = true
   S.titik = { lat, lng, akurasi };
   if (!catatan) infoTerdekat("Mencari...");
   try {
-    const radius = Number($("radius").value);
-    const d = await api("/api/terdekat", { lat, lng, radius, limit: 30 });
+    const radius = radiusMeter();
+    const d = await api("/api/terdekat", { lat, lng, radius, limit: 50 });
     Peta.tampilHasil(d, { akurasi, fit });
     const n = d.features.length;
     let cat = catatan;
     if (akurasi && akurasi > radius) cat += `${cat ? " " : ""}Akurasi lokasi lebih besar dari radius, jadi hasil kurang tepat. Tunggu perbaikan lokasi atau pilih titik langsung di peta.`;
     infoTerdekat(
       n === 0
-        ? `Tidak ada segmen rusak dalam radius ${fmt(radius / 1000, 0)} km dari titik ini. Coba perbesar radius.`
-        : `${n} segmen rusak${n === 30 ? " (30 yang terdekat)" : ""} dalam radius ${fmt(radius / 1000, 0)} km.`,
+        ? `Tidak ada segmen rusak dalam radius ${teksRadius(radius)} dari titik ini. Coba perbesar radius.`
+        : `${n} segmen rusak${n === 50 ? " (50 yang terdekat)" : ""} dalam radius ${teksRadius(radius)}.`,
       { hapus: true, catatan: cat }
     );
     $("hasilTerdekat").innerHTML = d.features.map((f) => {
@@ -520,7 +546,7 @@ function perbaikiLokasi() {
         const lama = S.lokasi;
         terbaik = pos.coords.accuracy;
         const baru = simpanLokasi(pos);
-        const geser = Peta.jarakMeter(lama, baru) > Number($("radius").value) * 0.25; // pindah jauh: geser peta juga
+        const geser = Peta.jarakMeter(lama, baru) > radiusMeter() * 0.25; // pindah jauh: geser peta juga
         tampilkanLokasi(baru, "diperbarui", { fit: geser });
       }
       if (pos.coords.accuracy <= 50) hentikanPantau();
@@ -583,7 +609,14 @@ function pasangTerdekat() {
     if (mobile()) bukaSheet(false);
   });
   $("btnLokasi").addEventListener("click", lokasiSaya);
-  $("radius").addEventListener("change", () => { if (S.titik) cariTerdekat(S.titik.lat, S.titik.lng, { akurasi: S.titik.akurasi }); });
+  // radius bebas 0,1-50 km: penggeser dan kotak angka saling mengikuti; pencarian diulang saat nilai dilepas
+  const ulangCari = () => { if (S.titik) cariTerdekat(S.titik.lat, S.titik.lng, { akurasi: S.titik.akurasi }); };
+  $("radius").addEventListener("input", (e) => { $("radiusAngka").value = e.target.value; });
+  $("radius").addEventListener("change", ulangCari);
+  $("radiusAngka").addEventListener("change", (e) => {
+    const v = Math.min(50, Math.max(0.1, Number(String(e.target.value).replace(",", ".")) || 5));
+    e.target.value = v; $("radius").value = v; ulangCari();
+  });
   $("hasilTerdekat").addEventListener("click", (e) => {
     const b = e.target.closest("button[data-id]");
     if (!b) return;
@@ -634,18 +667,12 @@ function pasangUI() {
   // lapisan
   $("lapSegmen").addEventListener("change", (e) => Peta.atur("segmen", e.target.checked));
   $("lapBatas").addEventListener("change", (e) => Peta.atur("batas", e.target.checked));
-  // jalan nasional dan kab/kota (kondisi dari Temanjabar); berkasnya dimuat saat pertama dinyalakan
-  for (const [id, jenis] of [["lapNasional", "nasional"], ["lapKabkota", "kabkota"]]) {
-    $(id).addEventListener("change", (e) => Promise.resolve(Peta.atur(jenis, e.target.checked)).catch((err) => pesan(err.message, 6000)));
-  }
+  $("lapPerbaikan").addEventListener("change", (e) => Promise.resolve(Peta.atur("perbaikan", e.target.checked)).catch((err) => pesan(err.message, 6000)));
   $("lapRuas").addEventListener("change", (e) => {
     S.lapisanRuas = e.target.checked;
     Peta.atur("ruas", e.target.checked);
     if (e.target.checked) Peta.muatRuas(paramPeta()).catch((err) => pesan(err.message, 6000));
   });
-
-  // mode warna garis: kondisi atau status jalan (kewenangan)
-  document.querySelectorAll("#sisi [data-mode-warna]").forEach((t) => t.addEventListener("click", () => Peta.ubahModeWarna(t.dataset.modeWarna)));
 
   // peta dasar
   // peta dasar: Standar (ikut tema), OSM, Satelit. Pilihan Gelap/Terang tidak ditampilkan karena sudah diatur tema.
@@ -700,9 +727,6 @@ document.addEventListener("DOMContentLoaded", async () => {
     $("selTahun").innerHTML = tahun.map((t) => `<option value="${t}">${t}</option>`).join("");
 
     S.batasJabar = await Peta.muatBatas();
-    for (const [id, jenis] of [["lapNasional", "nasional"], ["lapKabkota", "kabkota"]]) {
-      if ($(id).checked) Promise.resolve(Peta.atur(jenis, true)).catch((err) => pesan(err.message, 6000));
-    }
     Peta.zoomBatas(S.batasJabar);
     await Promise.all([muatRingkasan(), muatPeta()]);
     panaskanLokasi();

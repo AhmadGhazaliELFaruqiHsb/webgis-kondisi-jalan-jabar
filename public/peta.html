@@ -73,19 +73,10 @@
 
         <fieldset class="kelompok">
           <legend>Lapisan</legend>
-          <label class="centang"><input type="checkbox" id="lapSegmen" checked> Jalan provinsi, segmen 1 km <small class="ket-lap">survei IRI Roadroid, Jan 2021</small></label>
+          <label class="centang"><input type="checkbox" id="lapSegmen" checked> Segmen kondisi (1 km)</label>
           <label class="centang"><input type="checkbox" id="lapRuas"> Ruas, kondisi rata-rata</label>
-          <label class="centang"><input type="checkbox" id="lapNasional" checked> Jalan nasional <small class="ket-lap">kondisi Bina Marga, Feb 2024</small></label>
-          <label class="centang"><input type="checkbox" id="lapKabkota" checked> Jalan kabupaten/kota <small class="ket-lap">kondisi dari Temanjabar</small></label>
+          <label class="centang"><input type="checkbox" id="lapPerbaikan"> Titik perbaikan DBMPR <small class="ket-lap">tambal sulam &amp; pengaspalan, 2021–2023</small></label>
           <label class="centang"><input type="checkbox" id="lapBatas" checked> Batas provinsi</label>
-        </fieldset>
-
-        <fieldset class="kelompok">
-          <legend>Warnai jalan menurut</legend>
-          <div class="pilihan-dasar">
-            <button type="button" data-mode-warna="kondisi" aria-pressed="true">Kondisi</button>
-            <button type="button" data-mode-warna="status" aria-pressed="false">Status jalan</button>
-          </div>
         </fieldset>
 
         <fieldset class="kelompok">
@@ -97,14 +88,11 @@
           <h2 id="judulAlat">Jalan rusak di sekitar sebuah titik</h2>
           <p class="bantu">Menampilkan segmen rusak ringan dan rusak berat yang berada dalam radius pilihan, dari yang terdekat.</p>
           <div class="baris-alat">
-            <label class="mini" for="radius">Radius</label>
-            <select id="radius">
-              <option value="1000">1 km</option>
-              <option value="2000">2 km</option>
-              <option value="5000" selected>5 km</option>
-              <option value="10000">10 km</option>
-              <option value="20000">20 km</option>
-            </select>
+            <div class="radius-bebas">
+              <label class="mini" for="radius">Radius</label>
+              <input type="range" id="radius" min="0.1" max="50" step="0.1" value="5" aria-describedby="radiusNilai">
+              <span class="radius-isi"><input type="number" id="radiusAngka" min="0.1" max="50" step="0.1" value="5" aria-label="Radius dalam km"> km</span>
+            </div>
             <button type="button" id="btnTitik" class="tombol tombol-isi" aria-pressed="false">Pilih titik di peta</button>
             <button type="button" id="btnLokasi" class="tombol">Lokasi saya</button>
           </div>

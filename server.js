@@ -120,9 +120,14 @@ app.get("/api/ruas", rute(async (req, res) => {
 app.get("/api/segmen", rute(async (req, res) => {
   const r = await pool.query(
     `SELECT s.id, s.idruas, r.nm_ruas, r.kab_kota, s.km_awal::float AS km_awal, s.km_akhir::float AS km_akhir,
-            s.nilai_iri::float AS nilai_iri, s.kondisi, ST_AsGeoJSON(s.geom, 6) AS geom
+            s.nilai_iri::float AS nilai_iri, s.kondisi,
+            COALESCE(pb.jumlah, 0)::int AS perbaikan_jml, pb.terakhir::text AS perbaikan_terakhir, pb.pekerjaan AS perbaikan_pekerjaan,
+            ST_AsGeoJSON(s.geom, 6) AS geom
      FROM segmen_kondisi s
      JOIN ruas_jalan r ON r.idruas = s.idruas
+     LEFT JOIN (SELECT segmen_id, COUNT(*) AS jumlah, MAX(tanggal) AS terakhir,
+                       (ARRAY_AGG(pekerjaan ORDER BY tanggal DESC))[1] AS pekerjaan
+                FROM perbaikan_dbmpr GROUP BY segmen_id) pb ON pb.segmen_id = s.id
      WHERE s.kondisi = ANY($1)
        AND ($2::text IS NULL OR r.kab_kota = $2)
        AND ($3::text IS NULL OR s.idruas = $3)
@@ -152,7 +157,7 @@ app.get("/api/cari", rute(async (req, res) => {
 // Panjang per kondisi dan persen mantap dihitung dari segmen (konsisten dengan peta).
 app.get("/api/ruas/:id", rute(async (req, res) => {
   const id = ambilTeks(req.params.id);
-  const [ruas, segmen] = await Promise.all([
+  const [ruas, segmen, perbaikan] = await Promise.all([
     pool.query(
       `SELECT r.idruas, r.nm_ruas, r.kab_kota, r.wil_uptd, r.uptd, r.panjang_km::float AS panjang_km,
               r.iri_rata2::float AS iri_rata2, r.kondisi,
@@ -168,11 +173,34 @@ app.get("/api/ruas/:id", rute(async (req, res) => {
               ROUND(ST_Y(ST_LineInterpolatePoint(geom, 0.5))::numeric, 6)::float AS lat,
               ROUND(ST_X(ST_LineInterpolatePoint(geom, 0.5))::numeric, 6)::float AS lng
        FROM segmen_kondisi WHERE idruas = $1 ORDER BY km_awal, id`, [id]),
+    pool.query(
+      `SELECT p.id, p.tanggal::text AS tanggal, p.pekerjaan, p.lokasi, p.foto_awal, p.foto_akhir,
+              s.km_awal::float AS km_awal, s.km_akhir::float AS km_akhir, s.kondisi
+       FROM perbaikan_dbmpr p LEFT JOIN segmen_kondisi s ON s.id = p.segmen_id
+       WHERE p.idruas = $1 ORDER BY p.tanggal DESC, p.id DESC`, [id]),
   ]);
   if (ruas.rowCount === 0) return res.status(404).json({ galat: `Ruas "${id}" tidak ditemukan.` });
   const { geom, x_min, y_min, x_maks, y_maks, ...atribut } = ruas.rows[0];
-  res.json({ ...atribut, bbox: [x_min, y_min, x_maks, y_maks], geometri: JSON.parse(geom), segmen: segmen.rows });
+  const FOTO = (f) => (f ? "https://tj.temanjabar.net/storage/pekerjaan/" + encodeURIComponent(f) : null);
+  res.json({ ...atribut, bbox: [x_min, y_min, x_maks, y_maks], geometri: JSON.parse(geom), segmen: segmen.rows,
+    perbaikan: perbaikan.rows.map(({ foto_awal, foto_akhir, ...p }) => ({ ...p, foto_sebelum: FOTO(foto_awal), foto_sesudah: FOTO(foto_akhir) })) });
 }));
+// Titik perbaikan perkerasan DBMPR 2021-2023 yang menempel pada jalan provinsi (untuk lapisan peta)
+app.get("/api/perbaikan", rute(async (req, res) => {
+  const r = await pool.query(
+    `SELECT p.id, p.tanggal::text AS tanggal, p.pekerjaan, p.lokasi, p.idruas, r.nm_ruas, r.kab_kota,
+            s.kondisi AS kondisi_survei, s.nilai_iri::float AS iri_survei, p.foto_awal, p.foto_akhir,
+            ST_AsGeoJSON(p.geom, 6) AS geom
+     FROM perbaikan_dbmpr p
+     JOIN ruas_jalan r ON r.idruas = p.idruas
+     LEFT JOIN segmen_kondisi s ON s.id = p.segmen_id
+     WHERE ($1::text IS NULL OR r.kab_kota = $1)
+     ORDER BY p.tanggal`, [ambilTeks(req.query.kab_kota)]);
+  const FOTO = (f) => (f ? "https://tj.temanjabar.net/storage/pekerjaan/" + encodeURIComponent(f) : null);
+  res.json(keFeatureCollection(r.rows.map(({ foto_awal, foto_akhir, ...p }) =>
+    ({ ...p, foto_sebelum: FOTO(foto_awal), foto_sesudah: FOTO(foto_akhir) })), "id"));
+}));
+
 // Peringkat ruas dengan IRI rata-rata tertinggi (terburuk)
 app.get("/api/ruas-terparah", rute(async (req, res) => {
   const batas = ambilAngka(req.query.limit, "limit", { min: 1, maks: 50, bawaan: 10 });

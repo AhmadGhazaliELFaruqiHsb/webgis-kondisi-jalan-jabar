@@ -157,6 +157,26 @@ async function main() {
       }
       console.log(`[OK] pembanding_bps   : ${bps.length} baris`);
     }
+    // 7. perbaikan perkerasan DBMPR 2021-2023, dicocokkan ke segmen survei terdekat (maks. 100 m)
+    if (fs.existsSync(path.join(DATA, "perbaikan_dbmpr.csv"))) {
+      const pb = bacaCSV("perbaikan_dbmpr.csv");
+      for (const r of pb) {
+        await db.query(
+          `INSERT INTO perbaikan_dbmpr (id, tanggal, ruas_jalan, pekerjaan, lokasi, foto_awal, foto_akhir, geom)
+           VALUES ($1,$2,$3,$4,$5,$6,$7, ST_SetSRID(ST_MakePoint($8::float8, $9::float8), 4326))`,
+          [r.id, r.tanggal, r.ruas_jalan, r.pekerjaan, r.lokasi, r.foto_awal || null, r.foto_akhir || null, r.lng, r.lat]
+        );
+      }
+      await db.query(`
+        UPDATE perbaikan_dbmpr p SET segmen_id = x.sid, idruas = x.idruas, jarak_m = x.jarak
+        FROM (SELECT q.id AS pid, s.id AS sid, s.idruas,
+                     ROUND(ST_Distance(s.geom::geography, q.geom::geography)::numeric, 1) AS jarak
+              FROM perbaikan_dbmpr q
+              CROSS JOIN LATERAL (SELECT id, idruas, geom FROM segmen_kondisi ORDER BY geom <-> q.geom LIMIT 1) s) x
+        WHERE x.pid = p.id`);
+      const buang = await db.query("DELETE FROM perbaikan_dbmpr WHERE jarak_m IS NULL OR jarak_m > 100");
+      console.log(`[OK] perbaikan_dbmpr  : ${pb.length - buang.rowCount} baris (dari ${pb.length}, ${buang.rowCount} jauh dari jalan provinsi dibuang)`);
+    }
 
     await db.query("COMMIT");
 

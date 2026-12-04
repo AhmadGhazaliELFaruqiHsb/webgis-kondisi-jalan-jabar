@@ -30,7 +30,7 @@ Tema terang/gelap dapat diganti dari tombol di kepala halaman dan diingat oleh p
 - **Gambar kondisi:** ilustrasi untuk tiap kelas (Baik, Sedang, Rusak Ringan, Rusak Berat) di filter, Beranda, dan halaman Tentang; foto nyata dari **Google Street View** tampil langsung di pop-up segmen dan panel Ruas (klik batang profil IRI untuk berpindah segmen)
 - Detail ruas: komposisi kondisi dan grafik profil IRI sepanjang ruas (Chart.js)
 - Analisis: tren kemantapan 2018–2025, 8 ruas dengan IRI tertinggi, dan peringkat Kabupaten/Kota
-- **Kueri spasial:** cari segmen rusak dalam radius tertentu dari titik pilihan atau dari **Lokasi saya** (`ST_DWithin` pada tipe `geography`). Lingkaran radius, titik pusat, dan sorotan hasil memakai warna sian/biru yang berlawanan dengan palet data (hijau, kuning, oranye, merah)
+- **Kueri spasial:** cari segmen rusak dalam radius bebas 0,1–50 km (penggeser atau ketik angka) dari titik pilihan atau dari **Lokasi saya** (`ST_DWithin` pada tipe `geography`). Lingkaran radius, titik pusat, dan sorotan hasil memakai warna sian/biru yang berlawanan dengan palet data (hijau, kuning, oranye, merah)
 - **Validasi data:** 26 pemeriksaan keakuratan dan konsistensi, termasuk pemeriksaan silang dengan olahan resmi DBMPR dan statistik BPS, serta perbandingan dengan data Galura, dapat dibuka di halaman *Validasi* atau dengan `npm run validasi`
 - Tampilan responsif (panel samping di desktop, panel bawah di ponsel)
 
@@ -83,9 +83,8 @@ Leaflet, Chart.js, dan font sudah ada di `public/vendor/`, jadi tidak perlu CDN.
 | `data/pembanding_skj_dbmpr.csv` | IRI per segmen resmi DBMPR (survei Roadroid Jan 2021, 2.633 segmen), untuk validasi | Temanjabar, layer `6_rj_prov_skj` |
 | `data/pembanding_visual_dbmpr.csv` | Luas permukaan per kelas kerusakan, survei visual 29 ruas Sukabumi, untuk validasi | Temanjabar, layer `1_rj_prov_kemantapan` |
 | `data/panjang_jalan_bps_2019.csv` | Panjang jalan menurut Kab/Kota dan kewenangan (negara, provinsi, kab/kota), 2019, untuk validasi | [BPS Provinsi Jawa Barat](https://jabar.bps.go.id/) |
-| `public/data/kondisi_nasional.geojson` | Kondisi jalan nasional per ruas (256 ruas), kelas = kondisi terpanjang; ditampilkan sebagai garis tipis di peta | Temanjabar, layer `2_rj_nasional` (Ditjen Bina Marga, pembaruan 28 Feb 2024) |
-| `public/data/kondisi_kabkota.geojson` | Kondisi jalan kabupaten/kota per ruas (8.766 ruas yang punya data kondisi) | Temanjabar, layer `5_rj_kab_kota` |
-| `data/ambil_kondisi_lain.py` | Script pengunduh dan penyederhana dua berkas di atas | — |
+| `data/perbaikan_dbmpr.csv` | 4.579 catatan perbaikan perkerasan (tambal sulam, pengaspalan, laburan) DBMPR 2021–2023 dengan koordinat dan foto; 4.293 di antaranya menempel pada jalan provinsi | Temanjabar, layer `pemeliharaan` |
+| `data/ambil_perbaikan.py` | Script pengunduh `perbaikan_dbmpr.csv` | — |
 | `data/ambil_pembanding.py` | Script pengunduh dua berkas pembanding di atas (WFS Temanjabar) | — |
 
 Klasifikasi kondisi dari IRI (m/km): Baik < 4, Sedang 4–8, Rusak Ringan 8–12, Rusak Berat ≥ 12. Jalan **mantap** = Baik + Sedang.
@@ -140,7 +139,18 @@ Kesalahan dikembalikan sebagai `{ "galat": "pesan" }` dengan kode 400 (input sal
 
 ## Status jalan (kewenangan)
 
-Di halaman **Peta**, pilihan *Warnai jalan menurut → Status jalan* (panel samping atau tombol Lapisan) mewarnai garis menurut pengelolanya: jalan nasional (ungu), provinsi (biru), dan kabupaten/kota (hijau toska). Pop-up segmen dan tooltip juga menyebut status jalannya. Di **Dashboard**, kartu *Status jalan menurut kewenangan* menampilkan panjang jalan nasional, provinsi, dan kab/kota per Kabupaten/Kota dari BPS 2019 (`/api/kewenangan`, tabel `pembanding_bps`): total 1.791 km nasional, 2.362 km provinsi, dan 23.436 km kab/kota.
+Di **Dashboard**, kartu *Status jalan menurut kewenangan* menampilkan panjang jalan nasional, provinsi, dan kab/kota per Kabupaten/Kota dari BPS 2019 (`/api/kewenangan`, tabel `pembanding_bps`): total 1.791 km nasional, 2.362 km provinsi, dan 23.436 km kab/kota.
+
+## Riwayat perbaikan DBMPR
+
+Survei Roadroid dilakukan Januari 2021, sedangkan DBMPR terus memperbaiki jalan setelahnya. Agar pengguna tahu bila kondisi di peta mungkin sudah berubah, SIKOJAB memakai catatan pemeliharaan resmi DBMPR (Temanjabar, layer `pemeliharaan`), khusus pekerjaan perkerasan 2021–2023. Setiap titik pekerjaan dicocokkan ke segmen survei terdekat (maks. 100 m) saat `npm run impor-db` (tabel `perbaikan_dbmpr`).
+
+- **Pop-up segmen**: "Sudah diperbaiki DBMPR <tanggal> (n kali sejak 2021)" atau "Belum ada catatan perbaikan".
+- **Tab Ruas**: riwayat perbaikan per ruas, lengkap dengan tanggal, jenis pekerjaan, segmen, dan tautan foto sebelum/sesudah.
+- **Lapisan "Titik perbaikan DBMPR"**: titik biru di peta, klik untuk melihat foto sebelum dan sesudah.
+- API: `/api/perbaikan`, serta kolom `perbaikan_*` di `/api/segmen` dan `perbaikan` di `/api/ruas/:id`.
+
+Hasil saat ini: 759 dari 2.571 segmen (161 ruas) sudah diperbaiki DBMPR setelah survei, termasuk 389 dari 1.307 segmen yang tercatat rusak ringan atau rusak berat.
 
 ## Validasi keakuratan data
 

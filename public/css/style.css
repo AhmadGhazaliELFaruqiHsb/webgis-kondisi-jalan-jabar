@@ -551,10 +551,6 @@ input::placeholder { color: var(--placeholder); }
   box-shadow: 0 0 0 1px var(--garis);
 }
 .pl-ubin:hover img, .pl-ubin:hover svg { box-shadow: 0 0 0 1px var(--redup); }
-.pl-ubin[aria-pressed="true"] { color: var(--pilih); font-weight: 600; }
-:root[data-tema="terang"] .pl-ubin[aria-pressed="true"] { color: #2D3BFF; }
-.pl-ubin[aria-pressed="true"] img, .pl-ubin[aria-pressed="true"] svg { border-color: var(--pilih); box-shadow: none; }
-:root[data-tema="terang"] .pl-ubin[aria-pressed="true"] img, :root[data-tema="terang"] .pl-ubin[aria-pressed="true"] svg { border-color: #2D3BFF; }
 .pilihan-dasar { grid-template-columns: repeat(auto-fit, minmax(62px, 1fr)); }
 
 /* popup: tombol detail selebar penuh, tombol tautan berdampingan di bawahnya */
@@ -591,8 +587,6 @@ input::placeholder { color: var(--placeholder); }
   #btnLipat { display: none; }
   .kotak-cari { padding-left: 14px; }
 }
-
-/* jalan non-provinsi (rujukan abu-abu) */
 
 /* ---------- jendela "Foto di lokasi ini" (per tahun) ---------- */
 .dlg-foto { width: min(980px, 96vw); max-height: 90vh; padding: 0; border: 1px solid var(--garis); border-radius: 12px;
@@ -687,8 +681,38 @@ body.strip-buka .leaflet-bottom { bottom: var(--tinggi-strip); }
 .ket-lap { display: block; margin-left: 26px; color: var(--redup); font-size: 12px; }
 .legenda { max-width: 250px; }
 
-/* pilihan mode warna di panel Lapisan */
-.pl-mode { display: flex; gap: 6px; margin-bottom: 4px; }
-.pl-mode button { flex: 1; padding: 7px 8px; border: 1px solid var(--garis); border-radius: 8px; background: var(--tinta-2); color: var(--teks); font: 600 13px/1.2 var(--f-badan); cursor: pointer; }
-.pl-mode button[aria-pressed="true"] { background: var(--aksen); color: var(--aksen-teks); border-color: var(--aksen); }
-.legenda .leg-status[hidden] { display: none; }
+/* ubin lapisan yang aktif: teks tetap warna teks biasa (selalu terbaca), bingkai tebal warna aksen + tanda centang */
+.pl-ubin { position: relative; }
+.pl-ubin[aria-pressed="true"] { color: var(--teks); font-weight: 700; }
+.pl-ubin[aria-pressed="true"] img, .pl-ubin[aria-pressed="true"] svg { border-color: var(--aksen); box-shadow: 0 0 0 1px var(--aksen); }
+.pl-ubin[aria-pressed="true"]::after { content: "✓"; position: absolute; top: -4px; right: 6px; width: 18px; height: 18px; border-radius: 50%;
+  background: var(--aksen); color: var(--aksen-teks); font-size: 11px; line-height: 18px; text-align: center; font-weight: 700; }
+
+
+/* OSM tetap berwarna tapi diredam sedikit: hijau, biru laut, dan jalan masih terlihat, tetapi tidak menyaingi warna kondisi jalan */
+.dasar-osm { filter: saturate(.45) brightness(1.03); }
+
+/* riwayat perbaikan DBMPR: pop-up segmen, tab Ruas, dan titik di peta */
+.pop-perbaikan { margin-top: 8px; padding: 7px 9px; border-radius: 6px; background: rgba(127, 127, 127, .12); font-size: 12.5px; line-height: 1.4; }
+.pop-perbaikan.sudah { background: rgba(30, 136, 229, .16); border-left: 3px solid #1E88E5; }
+.pop-perbaikan small { opacity: .85; }
+.pop-foto-pb { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; margin-top: 8px; }
+.pop-foto-pb a { position: relative; display: block; }
+.pop-foto-pb img { display: block; width: 100%; aspect-ratio: 4 / 3; object-fit: cover; border-radius: 4px; background: var(--tinta-3); }
+.pop-foto-pb span { position: absolute; left: 4px; top: 4px; padding: 1px 6px; border-radius: 4px; background: rgba(0, 0, 0, .7); color: #fff; font-size: 11px; }
+.legenda .leg-perbaikan { display: flex; align-items: center; gap: 8px; margin-top: 6px; }
+.legenda .leg-perbaikan[hidden] { display: none; }
+.legenda .leg-perbaikan i { width: 10px; height: 10px; border-radius: 50%; background: #1E88E5; border: 1.5px solid #fff; flex: none; }
+.pb-ringkas { margin: 4px 0 8px; padding: 8px 10px; border-radius: 6px; background: rgba(127, 127, 127, .12); font-size: 13.5px; line-height: 1.45; }
+.pb-ringkas.sudah { background: rgba(30, 136, 229, .14); border-left: 3px solid #1E88E5; }
+.pb-daftar { list-style: none; margin: 0 0 6px; padding: 0; max-height: 260px; overflow-y: auto; border: 1px solid var(--garis); border-radius: 6px; }
+.pb-daftar li { display: grid; grid-template-columns: 92px 1fr; gap: 8px; padding: 7px 10px; border-bottom: 1px solid var(--garis); font-size: 13px; }
+.pb-daftar li:last-child { border-bottom: 0; }
+.pb-tgl { font-weight: 600; white-space: nowrap; }
+.pb-isi .titik { display: inline-block; width: 9px; height: 9px; border-radius: 50%; vertical-align: middle; }
+
+/* radius bebas (penggeser + angka) untuk pencarian jalan rusak di sekitar titik */
+.radius-bebas { display: flex; align-items: center; gap: 8px; flex: 1 1 100%; min-width: 0; }
+.radius-bebas input[type="range"] { flex: 1; min-width: 80px; accent-color: var(--aksen); }
+.radius-isi { display: inline-flex; align-items: center; gap: 4px; font-size: 13px; white-space: nowrap; }
+.radius-isi input { width: 62px; padding: 4px 6px; border: 1px solid var(--garis); border-radius: 6px; background: var(--tinta-2); color: var(--teks); font: inherit; text-align: right; }

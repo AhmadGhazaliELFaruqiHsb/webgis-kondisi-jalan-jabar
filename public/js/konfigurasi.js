@@ -73,7 +73,7 @@ const PETA_DASAR = {
   osm: {
     nama: "OSM", pilih: "#2D3BFF", teksPilih: "#FFFFFF",
     url: "https://tile.openstreetmap.org/{z}/{x}/{y}.png",
-    opsi: { maxZoom: 19, attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors' },
+    opsi: { maxZoom: 19, className: "dasar-osm", attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors' },
   },
   satelit: {
     nama: "Satelit", pilih: "#00E5FF", teksPilih: "#0B1114",

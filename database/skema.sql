@@ -12,6 +12,7 @@ DROP TABLE IF EXISTS kondisi_kabkota;
 DROP TABLE IF EXISTS pembanding_skj;
 DROP TABLE IF EXISTS pembanding_visual;
 DROP TABLE IF EXISTS pembanding_bps;
+DROP TABLE IF EXISTS perbaikan_dbmpr;
 
 -- ---------------------------------------------------------------------------
 -- 1. Ruas jalan provinsi (garis) + ringkasan kondisi hasil survei per ruas
@@ -107,6 +108,25 @@ CREATE TABLE pembanding_bps (
 );
 
 -- ---------------------------------------------------------------------------
+-- 7. Catatan perbaikan perkerasan oleh DBMPR Jawa Barat, 2021-2023 (data/perbaikan_dbmpr.csv,
+--    Temanjabar layer pemeliharaan). Setiap titik dicocokkan ke segmen survei terdekat (maks. 100 m)
+--    saat impor; titik yang tidak dekat segmen mana pun dibuang.
+-- ---------------------------------------------------------------------------
+CREATE TABLE perbaikan_dbmpr (
+    id          integer PRIMARY KEY,
+    tanggal     date NOT NULL,
+    ruas_jalan  text,
+    pekerjaan   text,
+    lokasi      text,
+    foto_awal   text,
+    foto_akhir  text,
+    segmen_id   integer,
+    idruas      varchar(12),
+    jarak_m     numeric(6,1),
+    geom        geometry(Point, 4326) NOT NULL
+);
+
+-- ---------------------------------------------------------------------------
 -- Indeks: GiST untuk kueri spasial, B-tree untuk filter yang sering dipakai
 -- ---------------------------------------------------------------------------
 CREATE INDEX idx_ruas_geom        ON ruas_jalan     USING GIST (geom);
@@ -118,6 +138,9 @@ CREATE INDEX idx_segmen_idruas    ON segmen_kondisi (idruas);
 CREATE INDEX idx_segmen_kondisi   ON segmen_kondisi (kondisi);
 CREATE INDEX idx_batas_geom       ON batas_jabar    USING GIST (geom);
 CREATE INDEX idx_kk_nama_tahun    ON kondisi_kabkota (nama_kabupaten_kota, tahun);
+CREATE INDEX idx_perbaikan_geom   ON perbaikan_dbmpr USING GIST (geom);
+CREATE INDEX idx_perbaikan_segmen ON perbaikan_dbmpr (segmen_id);
+CREATE INDEX idx_perbaikan_ruas   ON perbaikan_dbmpr (idruas);
 
 -- ---------------------------------------------------------------------------
 -- View: rekap panjang jalan per kondisi per Kab/Kota per tahun
