@@ -667,6 +667,7 @@ function pasangUI() {
   // lapisan
   $("lapSegmen").addEventListener("change", (e) => Peta.atur("segmen", e.target.checked));
   $("lapBatas").addEventListener("change", (e) => Peta.atur("batas", e.target.checked));
+  $("lapLaporan").addEventListener("change", (e) => Promise.resolve(Peta.atur("laporan", e.target.checked)).catch((err) => pesan(err.message, 6000)));
   $("lapPerbaikan").addEventListener("change", (e) => Promise.resolve(Peta.atur("perbaikan", e.target.checked)).catch((err) => pesan(err.message, 6000)));
   $("lapRuas").addEventListener("change", (e) => {
     S.lapisanRuas = e.target.checked;
@@ -735,6 +736,13 @@ document.addEventListener("DOMContentLoaded", async () => {
     const q = new URLSearchParams(location.search);
     if (q.get("kab") && meta.kabkota.some((k) => k.nama === q.get("kab"))) await setKab(q.get("kab"));
     if (q.get("ruas")) await pilihRuas(q.get("ruas"), { zoom: true, buka: true });
+    // dari halaman Lapor: nyalakan lapisan laporan warga, dan bila ada lat/lng, arahkan peta ke titik itu
+    if (q.get("laporan")) {
+      $("lapLaporan").checked = true;
+      const fokus = q.get("lat") && q.get("lng") ? { lat: Number(q.get("lat")), lng: Number(q.get("lng")) } : null;
+      Peta.atur("laporan", true);
+      if (fokus) Peta.aturLaporan(true, fokus).catch(() => {});
+    }
   } catch (e) {
     galatFatal(e.message);
   }

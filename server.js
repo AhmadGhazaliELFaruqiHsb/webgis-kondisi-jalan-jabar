@@ -413,6 +413,126 @@ app.get("/api/validasi", rute(async (req, res) => {
   res.json(cacheValidasi.isi);
 }));
 
+// ---------------------------------------------------------------- laporan warga
+// Warga melaporkan kondisi terbaru sebuah titik jalan provinsi (sudah diperbaiki / masih rusak / kerusakan baru),
+// lengkap dengan 1-3 foto. Foto dikirim sebagai data URL (sudah diperkecil di browser), disimpan di folder
+// unggahan/laporan. Semua laporan berstatus "menunggu" sampai diverifikasi petugas PU/DBMPR.
+// Tabel laporan_warga TIDAK ikut dihapus saat npm run impor-db, supaya laporan tidak hilang.
+const fs = require("fs");
+const DIR_UNGGAHAN = path.join(__dirname, "unggahan", "laporan");
+const JENIS_LAPORAN = ["sudah_diperbaiki", "sedang_diperbaiki", "masih_rusak", "kerusakan_baru"];
+const JENIS_KERUSAKAN = ["lubang", "retak", "bergelombang", "amblas", "aspal_terkelupas", "genangan", "longsor", "lainnya"];
+const UKURAN = ["kecil", "sedang", "besar"];
+const SKEMA_LAPORAN = `
+  CREATE TABLE IF NOT EXISTS laporan_warga (
+    id            serial PRIMARY KEY,
+    dibuat        timestamptz NOT NULL DEFAULT now(),
+    jenis         text NOT NULL,
+    kondisi       text,
+    kerusakan     text[] NOT NULL DEFAULT '{}',
+    ukuran        text,
+    tanggal_amati date NOT NULL,
+    keterangan    text,
+    nama          text,
+    foto          text[] NOT NULL DEFAULT '{}',
+    segmen_id     integer,
+    idruas        varchar(12),
+    jarak_m       numeric(6,1),
+    status        text NOT NULL DEFAULT 'menunggu',
+    geom          geometry(Point, 4326) NOT NULL
+  );
+  CREATE INDEX IF NOT EXISTS idx_laporan_geom ON laporan_warga USING GIST (geom);`;
+let skemaLaporanSiap = null;
+const pastikanTabelLaporan = () => (skemaLaporanSiap ||= pool.query(SKEMA_LAPORAN).catch((e) => { skemaLaporanSiap = null; throw e; }));
+
+// batas sederhana agar tidak dibanjiri kiriman: 5 laporan per 10 menit per alamat IP
+const riwayatKirim = new Map();
+function cekBatasKirim(ip) {
+  const kini = Date.now(), daftar = (riwayatKirim.get(ip) || []).filter((t) => kini - t < 10 * 60 * 1000);
+  if (daftar.length >= 5) throw new GalatPermintaan("Terlalu banyak laporan dalam waktu singkat. Coba lagi beberapa menit lagi.");
+  daftar.push(kini); riwayatKirim.set(ip, daftar);
+}
+const teksBersih = (s, maks) => String(s || "").replace(/[\u0000-\u001f<>]/g, " ").replace(/\s+/g, " ").trim().slice(0, maks);
+const urlFoto = (berkas) => `/unggahan/laporan/${berkas}`;
+
+app.post("/api/laporan", express.json({ limit: "12mb" }), rute(async (req, res) => {
+  cekBatasKirim(req.ip);
+  await pastikanTabelLaporan();
+  const b = req.body || {};
+  const lat = ambilAngka(b.lat, "lat", { min: -8.0, maks: -5.8, wajib: true });
+  const lng = ambilAngka(b.lng, "lng", { min: 106.0, maks: 109.0, wajib: true });
+  if (!JENIS_LAPORAN.includes(b.jenis)) throw new GalatPermintaan("Pilih jenis laporan.");
+  const kondisi = b.kondisi ? String(b.kondisi) : null;
+  if (kondisi && !NAMA_KONDISI.includes(kondisi)) throw new GalatPermintaan("Kondisi jalan tidak dikenal.");
+  const kerusakan = [...new Set((Array.isArray(b.kerusakan) ? b.kerusakan : []).map(String))].filter((k) => JENIS_KERUSAKAN.includes(k));
+  const ukuran = UKURAN.includes(b.ukuran) ? b.ukuran : null;
+  const tgl = String(b.tanggal_amati || "");
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(tgl) || tgl < "2020-01-01" || new Date(tgl) > new Date(Date.now() + 864e5)) {
+    throw new GalatPermintaan("Tanggal pengamatan tidak valid.");
+  }
+  const foto = Array.isArray(b.foto) ? b.foto.slice(0, 3) : [];
+  if (!foto.length) throw new GalatPermintaan("Lampirkan minimal satu foto kondisi jalan.");
+  const berkasFoto = foto.map((f, i) => {
+    const m = /^data:image\/(jpeg|png|webp);base64,([A-Za-z0-9+/=]+)$/.exec(String(f));
+    if (!m) throw new GalatPermintaan(`Foto ke-${i + 1} harus berupa gambar JPG, PNG, atau WEBP.`);
+    const isi = Buffer.from(m[2], "base64");
+    if (isi.length > 3 * 1024 * 1024) throw new GalatPermintaan(`Foto ke-${i + 1} terlalu besar (maks. 3 MB).`);
+    return { isi, ext: m[1] === "jpeg" ? "jpg" : m[1] };
+  });
+
+  // cocokkan ke segmen jalan provinsi terdekat (maks. 300 m)
+  const seg = (await pool.query(
+    `SELECT s.id, s.idruas, ST_Distance(s.geom::geography, ST_SetSRID(ST_MakePoint($1, $2), 4326)::geography)::float AS jarak
+     FROM segmen_kondisi s ORDER BY s.geom <-> ST_SetSRID(ST_MakePoint($1, $2), 4326) LIMIT 1`, [lng, lat])).rows[0];
+  if (!seg || seg.jarak > 300) {
+    throw new GalatPermintaan("Titik yang dipilih terlalu jauh dari jalan provinsi (lebih dari 300 m). Geser titik ke ruas jalan provinsi terdekat.");
+  }
+
+  const r = await pool.query(
+    `INSERT INTO laporan_warga (jenis, kondisi, kerusakan, ukuran, tanggal_amati, keterangan, nama, segmen_id, idruas, jarak_m, geom)
+     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10, ST_SetSRID(ST_MakePoint($11, $12), 4326)) RETURNING id`,
+    [b.jenis, kondisi, kerusakan, ukuran, tgl, teksBersih(b.keterangan, 500) || null, teksBersih(b.nama, 60) || null,
+     seg.id, seg.idruas, Math.round(seg.jarak * 10) / 10, lng, lat]);
+  const id = r.rows[0].id;
+  fs.mkdirSync(DIR_UNGGAHAN, { recursive: true });
+  const nama = berkasFoto.map((f, i) => { const n = `${id}-${i + 1}.${f.ext}`; fs.writeFileSync(path.join(DIR_UNGGAHAN, n), f.isi); return n; });
+  await pool.query("UPDATE laporan_warga SET foto = $2 WHERE id = $1", [id, nama]);
+  res.status(201).json({ id, status: "menunggu", idruas: seg.idruas, jarak_m: Math.round(seg.jarak) });
+}));
+
+// Daftar laporan warga (GeoJSON) untuk lapisan peta; laporan yang ditolak petugas tidak ditampilkan
+app.get("/api/laporan", rute(async (req, res) => {
+  await pastikanTabelLaporan();
+  const r = await pool.query(
+    `SELECT l.id, l.dibuat, l.jenis, l.kondisi, l.kerusakan, l.ukuran, l.tanggal_amati::text AS tanggal_amati,
+            l.keterangan, l.nama, l.foto, l.status, l.idruas, r.nm_ruas, r.kab_kota,
+            s.kondisi AS kondisi_survei, s.km_awal::float AS km_awal, s.km_akhir::float AS km_akhir,
+            ST_AsGeoJSON(l.geom, 6) AS geom
+     FROM laporan_warga l
+     LEFT JOIN ruas_jalan r ON r.idruas = l.idruas
+     LEFT JOIN segmen_kondisi s ON s.id = l.segmen_id
+     WHERE l.status <> 'ditolak' AND ($1::text IS NULL OR l.idruas = $1)
+     ORDER BY l.dibuat DESC LIMIT 500`, [ambilTeks(req.query.idruas)]);
+  res.json(keFeatureCollection(r.rows.map((x) => ({ ...x, foto: x.foto.map(urlFoto) })), "id"));
+}));
+
+// Ruas dan kondisi survei terdekat dari sebuah titik (untuk formulir laporan)
+app.get("/api/titik-ruas", rute(async (req, res) => {
+  const lat = ambilAngka(req.query.lat, "lat", { min: -90, maks: 90, wajib: true });
+  const lng = ambilAngka(req.query.lng, "lng", { min: -180, maks: 180, wajib: true });
+  const r = (await pool.query(
+    `SELECT s.idruas, r.nm_ruas, r.kab_kota, s.kondisi, s.nilai_iri::float AS nilai_iri, s.km_awal::float AS km_awal, s.km_akhir::float AS km_akhir,
+            ROUND(ST_Distance(s.geom::geography, t.g))::int AS jarak_m,
+            ST_Y(ST_ClosestPoint(s.geom, t.p)) AS lat_jalan, ST_X(ST_ClosestPoint(s.geom, t.p)) AS lng_jalan,
+            (SELECT MAX(tanggal)::text FROM perbaikan_dbmpr p WHERE p.segmen_id = s.id) AS perbaikan_terakhir
+     FROM (SELECT ST_SetSRID(ST_MakePoint($2, $1), 4326) AS p, ST_SetSRID(ST_MakePoint($2, $1), 4326)::geography AS g) t
+     CROSS JOIN LATERAL (SELECT * FROM segmen_kondisi ORDER BY geom <-> t.p LIMIT 1) s
+     JOIN ruas_jalan r ON r.idruas = s.idruas`, [lat, lng])).rows[0];
+  res.json(r || null);
+}));
+
+app.use("/unggahan", express.static(path.join(__dirname, "unggahan"), { maxAge: "1d" }));
+
 // ---------------------------------------------------------------- berkas statis
 app.use(express.static(path.join(__dirname, "public"), {
   extensions: ["html"], // /peta, /dashboard, dst. membuka peta.html, dashboard.html

@@ -157,3 +157,27 @@ SELECT
     SUM(panjang_km)                                                        AS km_total
 FROM kondisi_kabkota
 GROUP BY nama_kabupaten_kota, tahun;
+
+-- ---------------------------------------------------------------------------
+-- 8. Laporan warga (halaman Lapor). Dibuat dengan IF NOT EXISTS dan TIDAK ikut di-DROP di atas,
+--    supaya laporan masyarakat tidak hilang saat npm run impor-db dijalankan ulang.
+--    Server juga membuat tabel ini otomatis bila belum ada. Foto disimpan di folder unggahan/laporan.
+-- ---------------------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS laporan_warga (
+    id            serial PRIMARY KEY,
+    dibuat        timestamptz NOT NULL DEFAULT now(),
+    jenis         text NOT NULL,            -- sudah_diperbaiki | sedang_diperbaiki | masih_rusak | kerusakan_baru
+    kondisi       text,                     -- Baik | Sedang | Rusak Ringan | Rusak Berat (menurut pelapor)
+    kerusakan     text[] NOT NULL DEFAULT '{}',
+    ukuran        text,                     -- kecil | sedang | besar
+    tanggal_amati date NOT NULL,
+    keterangan    text,
+    nama          text,                     -- nama atau samaran, opsional
+    foto          text[] NOT NULL DEFAULT '{}',
+    segmen_id     integer,
+    idruas        varchar(12),
+    jarak_m       numeric(6,1),
+    status        text NOT NULL DEFAULT 'menunggu',   -- menunggu | terverifikasi | ditolak
+    geom          geometry(Point, 4326) NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_laporan_geom ON laporan_warga USING GIST (geom);

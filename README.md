@@ -141,6 +141,22 @@ Kesalahan dikembalikan sebagai `{ "galat": "pesan" }` dengan kode 400 (input sal
 
 Di **Dashboard**, kartu *Status jalan menurut kewenangan* menampilkan panjang jalan nasional, provinsi, dan kab/kota per Kabupaten/Kota dari BPS 2019 (`/api/kewenangan`, tabel `pembanding_bps`): total 1.791 km nasional, 2.362 km provinsi, dan 23.436 km kab/kota.
 
+## Laporan warga (halaman Lapor)
+
+Halaman **Lapor** (`/lapor`) memungkinkan masyarakat melaporkan kondisi terbaru jalan provinsi. Isi formulir:
+
+1. **Lokasi**: klik ruas di peta atau *Gunakan lokasi saya* (GPS). Titik otomatis ditempelkan ke segmen jalan provinsi terdekat (maks. 300 m), lalu ditampilkan kondisi survei 2021 dan catatan perbaikan DBMPR terakhir di titik itu.
+2. **Jenis laporan**: sudah diperbaiki, sedang diperbaiki, masih rusak, atau kerusakan baru.
+3. **Kondisi saat ini**: Baik, Sedang, Rusak Ringan, atau Rusak Berat (dengan ciri-cirinya).
+4. **Jenis dan ukuran kerusakan**: lubang, retak, bergelombang, amblas, aspal terkelupas, genangan, longsor; ukuran kecil/sedang/besar.
+5. **Foto 1–3**: *Ambil foto* langsung dari kamera HP atau *Pilih dari galeri*. Foto diperkecil ke 1.600 px di browser dan metadata EXIF (termasuk lokasi GPS) terbuang sebelum dikirim.
+6. **Tanggal pengamatan, nama/samaran (opsional), keterangan** (maks. 500 huruf).
+7. **Pernyataan**: melihat langsung, dan foto tidak menampilkan wajah atau pelat nomor dengan jelas.
+
+Tidak ada nomor HP, email, atau data pribadi lain yang diminta. Laporan disimpan di tabel `laporan_warga` (tidak ikut dihapus saat `npm run impor-db`), fotonya di folder `unggahan/laporan/` (tidak ikut ke GitHub). Semua laporan berstatus **menunggu verifikasi** dan tampil di peta lewat lapisan **Laporan warga** (pin ungu). Pop-up segmen di peta juga punya tombol **Lapor kondisi terbaru**. Server menolak titik yang jauh dari jalan provinsi, laporan tanpa foto, dan lebih dari 5 kiriman per 10 menit dari alamat yang sama.
+
+API: `POST /api/laporan`, `GET /api/laporan`, `GET /api/titik-ruas?lat=&lng=`.
+
 ## Riwayat perbaikan DBMPR
 
 Survei Roadroid dilakukan Januari 2021, sedangkan DBMPR terus memperbaiki jalan setelahnya. Agar pengguna tahu bila kondisi di peta mungkin sudah berubah, SIKOJAB memakai catatan pemeliharaan resmi DBMPR (Temanjabar, layer `pemeliharaan`), khusus pekerjaan perkerasan 2021–2023. Setiap titik pekerjaan dicocokkan ke segmen survei terdekat (maks. 100 m) saat `npm run impor-db` (tabel `perbaikan_dbmpr`).

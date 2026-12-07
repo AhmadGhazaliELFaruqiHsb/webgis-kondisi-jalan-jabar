@@ -14,12 +14,14 @@ const Peta = (() => {
   // titik perbaikan perkerasan DBMPR 2021-2023 (dimuat saat lapisan pertama kali dinyalakan)
   const grupPerbaikan = L.layerGroup();
   let perbaikanDimuat = false;
+  // laporan warga (dimuat saat lapisan dinyalakan; dimuat ulang setiap kali dinyalakan agar laporan baru ikut tampil)
+  const grupLaporan = L.layerGroup();
   const hasilPerId = new Map();
   let tokenSegmen = 0, tokenRuas = 0;
   let rSegmen = null;
   let aksiKlikTitik = null;
   let kembali = { pilihRuas() {}, detail() {} };
-  const visibel = { segmen: true, ruas: false, batas: true, perbaikan: false };
+  const visibel = { segmen: true, ruas: false, batas: true, perbaikan: false, laporan: false };
 
   const tebal = (z) => (z <= 7 ? 1.8 : z <= 8 ? 2.2 : z <= 9 ? 2.8 : z <= 10 ? 3.4 : z <= 11 ? 4.2 : z <= 12 ? 5 : 6.5);
   const tebalSekarang = () => tebal(map.getZoom());
@@ -60,7 +62,8 @@ const Peta = (() => {
         : `<div class="pop-perbaikan"><b>Belum ada catatan perbaikan DBMPR</b> (2021–2023) di segmen ini.</div>`}
       <div class="pop-aksi"><button type="button" class="tombol" data-aksi="detail" data-id="${esc(p.idruas)}">Lihat detail ruas</button>${latlng
         ? `<button type="button" class="tombol tombol-isi" data-aksi="foto" data-lat="${latlng.lat}" data-lng="${latlng.lng}" data-nama="${esc(p.nm_ruas)}"
-             title="Foto lapangan di sekitar titik ini, per tahun">Foto per tahun</button>` : ""}${sv}</div>`;
+             title="Foto lapangan di sekitar titik ini, per tahun">Foto per tahun</button>
+           <a class="tombol" href="lapor.html?lat=${latlng.lat.toFixed(6)}&lng=${latlng.lng.toFixed(6)}" title="Laporkan kondisi terbaru titik ini">Lapor kondisi terbaru</a>` : ""}${sv}</div>`;
   }
 
   function kaitkan(feature, layer, aksiKlik) {
@@ -100,9 +103,10 @@ const Peta = (() => {
       lapSegmen: '<svg viewBox="0 0 48 32"><rect width="48" height="32" fill="#eef1f4"/><path d="M4 26 L16 18 L28 20 L44 6" stroke="#2E9E4F" stroke-width="4" fill="none"/><path d="M16 18 L28 20" stroke="#F2B705" stroke-width="4"/><path d="M28 20 L36 13" stroke="#F08A24" stroke-width="4"/><path d="M36 13 L44 6" stroke="#D63A2F" stroke-width="4"/></svg>',
       lapRuas: '<svg viewBox="0 0 48 32"><rect width="48" height="32" fill="#eef1f4"/><path d="M4 8 C14 10 18 24 28 22 S40 10 44 12" stroke="#F08A24" stroke-width="5" fill="none" stroke-linecap="round"/></svg>',
       lapPerbaikan: '<svg viewBox="0 0 48 32"><rect width="48" height="32" fill="#eef1f4"/><path d="M4 24 C16 20 24 10 44 8" stroke="#9AA4AF" stroke-width="3" fill="none"/><circle cx="14" cy="21" r="4" fill="#1E88E5" stroke="#fff" stroke-width="1.5"/><circle cx="28" cy="14" r="4" fill="#1E88E5" stroke="#fff" stroke-width="1.5"/><circle cx="40" cy="9" r="4" fill="#1E88E5" stroke="#fff" stroke-width="1.5"/></svg>',
+      lapLaporan: '<svg viewBox="0 0 48 32"><rect width="48" height="32" fill="#eef1f4"/><path d="M4 24 C16 20 24 10 44 8" stroke="#9AA4AF" stroke-width="3" fill="none"/><path d="M24 4 a6 6 0 0 1 6 6 c0 5-6 11-6 11 s-6-6-6-11 a6 6 0 0 1 6-6z" fill="#8E44AD" stroke="#fff" stroke-width="1.5"/><circle cx="24" cy="10" r="2.2" fill="#fff"/></svg>',
       lapBatas: '<svg viewBox="0 0 48 32"><rect width="48" height="32" fill="#eef1f4"/><path d="M6 6 L30 4 L42 14 L38 28 L12 26 Z" stroke="#5F6B78" stroke-width="2" stroke-dasharray="4 3" fill="none"/></svg>',
     };
-    const NAMA_DETAIL = { lapSegmen: "Segmen kondisi", lapRuas: "Ruas rata-rata", lapPerbaikan: "Perbaikan DBMPR", lapBatas: "Batas provinsi" };
+    const NAMA_DETAIL = { lapSegmen: "Segmen kondisi", lapRuas: "Ruas rata-rata", lapPerbaikan: "Perbaikan DBMPR", lapLaporan: "Laporan warga", lapBatas: "Batas provinsi" };
     const ctrlLapisan = L.control({ position: "bottomleft" });
     ctrlLapisan.onAdd = () => {
       const d = L.DomUtil.create("div", "kontrol-lapisan");
@@ -176,7 +180,8 @@ const Peta = (() => {
       d.innerHTML = `<h4 role="button" tabindex="0" aria-expanded="true" title="Klik untuk menyembunyikan atau menampilkan">Kondisi jalan</h4><ul>${KONDISI.map((k) =>
         `<li><i style="background:${k.warna}"></i>${k.nama}<span>${k.rentang.replace("IRI ", "")}</span></li>`).join("")}</ul>
         <p>Hanya jalan provinsi (297 ruas) yang diberi warna. IRI dalam m/km, survei Roadroid Jan 2021</p>
-        <p class="leg-perbaikan" hidden><i></i>Titik perbaikan perkerasan DBMPR 2021–2023</p>`;
+        <p class="leg-perbaikan" hidden><i></i>Titik perbaikan perkerasan DBMPR 2021–2023</p>
+        <p class="leg-laporan" hidden><i></i>Laporan warga (menunggu verifikasi PU)</p>`;
       L.DomEvent.disableClickPropagation(d);
       const judulLegenda = d.querySelector("h4");
       const alih = (tutup) => { d.classList.toggle("tutup", tutup); judulLegenda.setAttribute("aria-expanded", String(!tutup)); };
@@ -291,6 +296,7 @@ const Peta = (() => {
   function atur(nama, nyala) {
     visibel[nama] = nyala;
     if (nama === "perbaikan") return aturPerbaikan(nyala);
+    if (nama === "laporan") return aturLaporan(nyala);
     const grup = { segmen: grupSegmen, ruas: grupRuas, batas: lapBatas }[nama];
     if (!grup) return;
     if (nyala) grup.addTo(map); else map.removeLayer(grup);
@@ -323,6 +329,41 @@ const Peta = (() => {
       perbaikanDimuat = true;
     }
     if (visibel.perbaikan) grupPerbaikan.addTo(map);
+  }
+
+  // ---------------------------------------------------------------- laporan warga
+  const NAMA_JENIS_LAPOR = { sudah_diperbaiki: "Sudah diperbaiki", sedang_diperbaiki: "Sedang diperbaiki", masih_rusak: "Masih rusak", kerusakan_baru: "Kerusakan baru" };
+  const NAMA_RUSAK = { lubang: "lubang", retak: "retak", bergelombang: "bergelombang", amblas: "amblas", aspal_terkelupas: "aspal terkelupas", genangan: "genangan", longsor: "longsor", lainnya: "lainnya" };
+  async function aturLaporan(nyala, fokus) {
+    const leg = ctrlLegenda && ctrlLegenda.getContainer().querySelector(".leg-laporan");
+    if (leg) leg.hidden = !nyala;
+    if (!nyala) { map.removeLayer(grupLaporan); return; }
+    const data = await api("/api/laporan");
+    grupLaporan.clearLayers();
+    grupLaporan.addLayer(L.geoJSON(data, {
+      pointToLayer: (f, ll) => L.marker(ll, {
+        pane: "hasil",
+        icon: L.divIcon({ className: `pin-lapor ${f.properties.jenis} ${f.properties.status}`, html: "<i></i>", iconSize: [26, 34], iconAnchor: [13, 32], popupAnchor: [0, -28] }),
+      }),
+      onEachFeature: (f, l) => {
+        const p = f.properties, k = p.kondisi && INFO[p.kondisi], ks = p.kondisi_survei && INFO[p.kondisi_survei];
+        const terverifikasi = p.status === "terverifikasi";
+        l.bindTooltip(`<strong>Laporan warga: ${NAMA_JENIS_LAPOR[p.jenis] || p.jenis}</strong><br>${esc(p.nm_ruas || "")} · ${tglPerbaikan(p.tanggal_amati)}`, { className: "tip", opacity: 1 });
+        l.bindPopup(() => `<div class="pop-nama">Laporan warga #${p.id}</div><div class="pop-kab">${esc(p.nm_ruas || "")}, ${esc(judul(p.kab_kota || ""))}</div>
+          <div class="pop-baris"><span>Status</span><span class="status-lap ${p.status}">${terverifikasi ? "terverifikasi PU" : "menunggu verifikasi"}</span></div>
+          <div class="pop-baris"><span>Laporan</span><span>${NAMA_JENIS_LAPOR[p.jenis] || p.jenis}</span></div>
+          ${k ? `<div class="pop-baris"><span>Kondisi menurut warga</span><span class="chip" style="background:${k.warna};color:${k.teks}">${k.nama}</span></div>` : ""}
+          ${ks ? `<div class="pop-baris"><span>Kondisi survei Jan 2021</span><span class="chip" style="background:${ks.warna};color:${ks.teks}">${ks.nama}</span></div>` : ""}
+          ${p.kerusakan && p.kerusakan.length ? `<div class="pop-baris"><span>Kerusakan</span><span>${p.kerusakan.map((x) => NAMA_RUSAK[x] || x).join(", ")}${p.ukuran ? ` (${p.ukuran})` : ""}</span></div>` : ""}
+          <div class="pop-baris"><span>Diamati</span><span>${tglPerbaikan(p.tanggal_amati)}${p.nama ? ` oleh ${esc(p.nama)}` : ""}</span></div>
+          ${p.keterangan ? `<p class="pop-ket">${esc(p.keterangan)}</p>` : ""}
+          <div class="pop-foto-pb">${p.foto.map((u, i) => `<a href="${u}" target="_blank" rel="noopener"><img src="${u}" alt="Foto laporan ${i + 1}" loading="lazy"></a>`).join("")}</div>
+          <div class="pop-cap">Laporan warga lewat SIKOJAB. Belum tentu sama dengan data resmi sampai diverifikasi petugas PU/DBMPR.</div>`, { maxWidth: 300, className: "pop" });
+      },
+    }));
+    if (visibel.laporan) grupLaporan.addTo(map);
+    if (fokus) map.setView([fokus.lat, fokus.lng], Math.max(map.getZoom(), 15));
+    return data.features.length;
   }
 
   const bukaPopupSegmen = (latlng, props, arah = 0) => {
@@ -406,7 +447,7 @@ const Peta = (() => {
 
   const ukuran = () => map && map.invalidateSize();
 
-  return { init, ubahDasar, segarkanGaya, muatBatas, muatSegmen, muatRuas, atur, sorotRuas, zoomKe, zoomBatas, bukaPopupSegmen,
+  return { init, ubahDasar, aturLaporan, segarkanGaya, muatBatas, muatSegmen, muatRuas, atur, sorotRuas, zoomKe, zoomBatas, bukaPopupSegmen,
            pilihTitik, batalPilihTitik, tampilHasil, bersihHasil, fokusHasil, jarakMeter, ukuran,
            get peta() { return map; } };
 })();

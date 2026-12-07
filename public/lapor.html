@@ -1,0 +1,198 @@
+<!doctype html>
+<html lang="id">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Lapor kondisi jalan - SIKOJAB</title>
+  <meta name="description" content="Laporkan kondisi terbaru jalan provinsi Jawa Barat: sudah diperbaiki, masih rusak, atau ada kerusakan baru, lengkap dengan foto.">
+  <link rel="stylesheet" href="vendor/leaflet/leaflet.css">
+  <link rel="stylesheet" href="css/style.css">
+  <link rel="stylesheet" href="css/situs.css">
+  <script>
+    (function () {
+      var t = null;
+      try { t = localStorage.getItem("sikojab-tema"); } catch (e) {}
+      if (t !== "terang" && t !== "gelap") t = window.matchMedia && matchMedia("(prefers-color-scheme: light)").matches ? "terang" : "gelap";
+      document.documentElement.dataset.tema = t;
+    })();
+  </script>
+</head>
+<body class="situs" data-hal="lapor">
+  <header class="kepala">
+    <a class="merek" href="index.html" aria-label="SIKOJAB, ke beranda">
+      <span class="garis" aria-hidden="true"><i></i><i></i><i></i><i></i></span>
+      <div>
+        <h1>SIKOJAB</h1>
+        <p>Kondisi jalan provinsi Jawa Barat</p>
+      </div>
+    </a>
+    <nav class="nav-situs" id="navSitus" aria-label="Menu utama">
+      <a href="index.html" data-hal="beranda">Beranda</a>
+      <a href="dashboard.html" data-hal="dashboard">Dashboard</a>
+      <a href="peta.html" data-hal="peta">Peta</a>
+      <a href="lapor.html" data-hal="lapor">Lapor</a>
+      <a href="validasi.html" data-hal="validasi">Validasi</a>
+      <a href="tentang.html" data-hal="tentang">Tentang</a>
+    </nav>
+    <div class="kepala-aksi">
+      <button type="button" id="btnTema" class="tombol" aria-label="Ganti tema terang atau gelap"></button>
+      <button type="button" id="btnMenu" class="tombol tombol-menu" aria-expanded="false" aria-controls="navSitus">Menu</button>
+    </div>
+  </header>
+
+  <main class="halaman halaman-lapor">
+    <div class="lapor-kepala">
+      <span class="label-atas">Laporan warga</span>
+      <h1>Lapor kondisi jalan terbaru</h1>
+      <p class="lead">Jalan di dekatmu sudah diperbaiki, masih rusak, atau ada kerusakan baru? Kirim foto dan keterangan singkat.
+        Laporanmu ditampilkan di peta SIKOJAB dengan status <b>menunggu verifikasi</b>, lalu diperiksa petugas PU/DBMPR Jawa Barat.</p>
+    </div>
+
+    <div class="lapor-tata">
+      <form id="formLapor" class="lapor-form" novalidate>
+        <!-- 1. lokasi -->
+        <section class="langkah">
+          <h2><span class="no">1</span> Lokasi jalan</h2>
+          <p class="bantu">Klik ruas jalan provinsi di peta (garis berwarna), atau pakai lokasimu sekarang bila kamu sedang berada di jalan itu.</p>
+          <div class="lapor-peta" id="petaLapor" aria-label="Peta untuk memilih lokasi laporan"></div>
+          <div class="baris-tombol">
+            <button type="button" class="tombol" id="btnLokasiSaya">Gunakan lokasi saya</button>
+            <span class="bantu" id="statusLokasi" aria-live="polite"></span>
+          </div>
+          <div class="info-ruas" id="infoRuas" hidden></div>
+        </section>
+
+        <!-- 2. jenis laporan -->
+        <section class="langkah">
+          <h2><span class="no">2</span> Apa yang ingin kamu laporkan?</h2>
+          <div class="pilih-kartu" role="radiogroup" aria-label="Jenis laporan">
+            <label><input type="radio" name="jenis" value="sudah_diperbaiki" required>
+              <span><b>Sudah diperbaiki</b><small>Jalan yang dulu rusak sekarang sudah ditambal atau diaspal ulang.</small></span></label>
+            <label><input type="radio" name="jenis" value="sedang_diperbaiki">
+              <span><b>Sedang diperbaiki</b><small>Ada pekerjaan perbaikan yang sedang berlangsung.</small></span></label>
+            <label><input type="radio" name="jenis" value="masih_rusak">
+              <span><b>Masih rusak</b><small>Kerusakan lama belum diperbaiki.</small></span></label>
+            <label><input type="radio" name="jenis" value="kerusakan_baru">
+              <span><b>Ada kerusakan baru</b><small>Lubang, retak, amblas, atau longsor yang baru muncul.</small></span></label>
+          </div>
+        </section>
+
+        <!-- 3. kondisi -->
+        <section class="langkah">
+          <h2><span class="no">3</span> Kondisi jalan saat ini</h2>
+          <p class="bantu">Pilih yang paling mirip dengan yang kamu lihat.</p>
+          <div class="pilih-kondisi" id="pilihKondisi" role="radiogroup" aria-label="Kondisi jalan saat ini"></div>
+        </section>
+
+        <!-- 4. kerusakan -->
+        <section class="langkah" id="langkahRusak">
+          <h2><span class="no">4</span> Jenis dan ukuran kerusakan <small>(boleh lebih dari satu)</small></h2>
+          <div class="pilih-cip" id="pilihRusak" aria-label="Jenis kerusakan"></div>
+          <p class="sub-judul">Perkiraan ukuran kerusakan terbesar</p>
+          <div class="pilih-cip" role="radiogroup" aria-label="Ukuran kerusakan">
+            <label><input type="radio" name="ukuran" value="kecil"><span>Kecil · kurang dari 50 cm</span></label>
+            <label><input type="radio" name="ukuran" value="sedang"><span>Sedang · 50 cm sampai 2 m</span></label>
+            <label><input type="radio" name="ukuran" value="besar"><span>Besar · lebih dari 2 m / satu lajur</span></label>
+          </div>
+        </section>
+
+        <!-- 5. foto -->
+        <section class="langkah">
+          <h2><span class="no">5</span> Foto kondisi jalan <small>(1 sampai 3 foto)</small></h2>
+          <div class="baris-tombol">
+            <label class="tombol tombol-isi tombol-berkas">Ambil foto
+              <input type="file" id="fotoKamera" accept="image/*" capture="environment" hidden></label>
+            <label class="tombol tombol-berkas">Pilih dari galeri
+              <input type="file" id="fotoGaleri" accept="image/jpeg,image/png,image/webp" multiple hidden></label>
+          </div>
+          <div class="pratinjau-foto" id="pratinjauFoto"></div>
+          <details class="tips-foto">
+            <summary>Tips foto yang baik</summary>
+            <ul>
+              <li>Foto ke arah jalan, dari tepi jalan yang aman. Jangan berdiri di tengah jalan.</li>
+              <li>Tampilkan kerusakan dengan jelas; satu foto dekat dan satu foto agak jauh supaya lokasinya terlihat.</li>
+              <li>Sertakan patokan bila ada: rambu, tiang listrik, toko, atau penanda km.</li>
+              <li>Foto saat terang (siang hari).</li>
+              <li>Hindari wajah orang dan pelat nomor kendaraan yang terlihat jelas.</li>
+            </ul>
+          </details>
+        </section>
+
+        <!-- 6. waktu & keterangan -->
+        <section class="langkah">
+          <h2><span class="no">6</span> Waktu dan keterangan</h2>
+          <div class="bidang-dua">
+            <div class="bidang">
+              <label for="tanggalAmati">Tanggal kamu melihat kondisi ini</label>
+              <input type="date" id="tanggalAmati" required>
+            </div>
+            <div class="bidang">
+              <label for="namaPelapor">Nama atau nama samaran <small>(opsional)</small></label>
+              <input type="text" id="namaPelapor" maxlength="60" placeholder="mis. Warga Cikajang" autocomplete="nickname">
+            </div>
+          </div>
+          <div class="bidang">
+            <label for="keterangan">Keterangan tambahan <small>(opsional, maks. 500 huruf)</small></label>
+            <textarea id="keterangan" maxlength="500" rows="3"
+              placeholder="mis. Lubang di lajur kiri arah Garut, dekat jembatan. Sering ada motor jatuh saat hujan."></textarea>
+            <small class="hitung" id="hitungKet">0/500</small>
+          </div>
+        </section>
+
+        <!-- 7. persetujuan -->
+        <section class="langkah">
+          <h2><span class="no">7</span> Pernyataan</h2>
+          <label class="centang"><input type="checkbox" id="setuju1" required> Saya melihat kondisi ini secara langsung, dan informasinya benar.</label>
+          <label class="centang"><input type="checkbox" id="setuju2" required> Foto tidak menampilkan wajah orang atau pelat nomor dengan jelas, dan boleh ditampilkan di SIKOJAB.</label>
+          <p class="bantu">SIKOJAB tidak meminta nomor HP, email, atau data pribadi lain. Lokasi dari foto (EXIF) otomatis dihapus saat foto dikirim.</p>
+          <p class="galat-form" id="galatForm" role="alert" hidden></p>
+          <button type="submit" class="tombol tombol-isi tombol-kirim" id="btnKirim">Kirim laporan</button>
+        </section>
+      </form>
+
+      <aside class="lapor-samping">
+        <section class="kartu">
+          <h2>Alur laporan</h2>
+          <ol class="alur">
+            <li><b>Kamu mengirim laporan</b> dengan foto dan lokasi.</li>
+            <li><b>Laporan tampil di peta</b> SIKOJAB dengan status <span class="status-lap menunggu">menunggu verifikasi</span>.</li>
+            <li><b>Petugas PU/DBMPR memeriksa</b> dan menandainya <span class="status-lap terverifikasi">terverifikasi</span> atau menolaknya.</li>
+          </ol>
+        </section>
+        <section class="kartu">
+          <h2>Laporan terbaru</h2>
+          <ol class="lapor-terbaru" id="laporTerbaru"><li class="bantu">Memuat…</li></ol>
+          <a class="tautan" href="peta.html?laporan=1">Lihat semua laporan di peta →</a>
+        </section>
+      </aside>
+    </div>
+
+    <div class="lapor-sukses" id="laporSukses" hidden>
+      <h2>Terima kasih, laporanmu sudah terkirim</h2>
+      <p id="ketSukses"></p>
+      <div class="baris-tombol">
+        <a class="tombol tombol-isi" id="lihatDiPeta" href="peta.html?laporan=1">Lihat di peta</a>
+        <button type="button" class="tombol" id="btnLaporLagi">Kirim laporan lain</button>
+      </div>
+    </div>
+  </main>
+
+  <footer class="kaki">
+    <div class="halaman">
+      <div>
+        <p><strong>SIKOJAB</strong> · Sistem Informasi Kondisi Jalan Provinsi Jawa Barat</p>
+        <p>Tugas Besar Pemetaan Berbasis Web (TPBW-50-GAB), Telkom University</p>
+      </div>
+      <div>
+        <p>Ahmad Ghazali El-Faruqi Hsb (101032330080)</p>
+        <p>Muhammad Afif Anwar (101032300148)</p>
+      </div>
+    </div>
+  </footer>
+
+  <script src="vendor/leaflet/leaflet.js"></script>
+  <script src="js/konfigurasi.js"></script>
+  <script src="js/situs.js"></script>
+  <script src="js/lapor.js"></script>
+</body>
+</html>

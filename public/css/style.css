@@ -716,3 +716,17 @@ body.strip-buka .leaflet-bottom { bottom: var(--tinggi-strip); }
 .radius-bebas input[type="range"] { flex: 1; min-width: 80px; accent-color: var(--aksen); }
 .radius-isi { display: inline-flex; align-items: center; gap: 4px; font-size: 13px; white-space: nowrap; }
 .radius-isi input { width: 62px; padding: 4px 6px; border: 1px solid var(--garis); border-radius: 6px; background: var(--tinta-2); color: var(--teks); font: inherit; text-align: right; }
+
+/* penanda laporan warga di peta */
+.pin-lapor i { position: absolute; left: 0; top: 0; width: 26px; height: 26px; border-radius: 50% 50% 50% 0; transform: rotate(-45deg);
+  background: #8E44AD; border: 2px solid #FFFFFF; box-shadow: 0 2px 6px rgba(0, 0, 0, .45); }
+.pin-lapor i::after { content: ""; position: absolute; left: 7px; top: 7px; width: 8px; height: 8px; border-radius: 50%; background: #FFFFFF; }
+.pin-lapor.terverifikasi i { background: #2E9E4F; }
+.legenda .leg-laporan { display: flex; align-items: center; gap: 8px; margin-top: 6px; }
+.legenda .leg-laporan[hidden] { display: none; }
+.legenda .leg-laporan i { width: 10px; height: 10px; border-radius: 50% 50% 50% 0; transform: rotate(-45deg); background: #8E44AD; border: 1.5px solid #fff; flex: none; }
+.pop-ket { margin: 6px 0 0; font-size: 13px; font-style: italic; }
+.pop .status-lap { display: inline-block; padding: 1px 7px; border-radius: 999px; font-size: 11.5px; font-weight: 600; }
+.pop .status-lap.menunggu { background: #F2B705; color: #1E2329; }
+.pop .status-lap.terverifikasi { background: #2E9E4F; color: #FFFFFF; }
+.pop-aksi a.tombol { text-decoration: none; text-align: center; }
